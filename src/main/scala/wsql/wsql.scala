@@ -47,34 +47,19 @@ object JdbcValueAccessor:
   def apply[T](using v: JdbcValueAccessor[T]): JdbcValueAccessor[T] = v
 
 
-  given _opt_nn [T <: AnyVal](using JdbcValueAccessor[T]): JdbcValueAccessor[Option[T]] with //new JdbcValueAccessor_Option[T]
+  // JdbcValueAccessor[T] --> JdbcValueAccessor[Option[T]]
+  given _opt[T](using JdbcValueAccessor[T]): JdbcValueAccessor[Option[T]] with
     inline def passIn(stmt: PreparedStatement, index: Int, value: Option[T]): Unit = value match
       case Some(t) => summon[JdbcValueAccessor[T]].passIn(stmt, index, t)
       case None => stmt.setObject(index, null)
 
     inline def passOut(rs: ResultSet, index: Int): Option[T] =
       if(rs.getObject(index) == null) None
-      else Some( summon[JdbcValueAccessor[T]].passOut(rs, index) )
+      else Some(summon[JdbcValueAccessor[T]].passOut(rs, index))
 
     inline def passOut(rs: ResultSet, name: String): Option[T] =
       if(rs.getObject(name) == null) None
-      else Some( summon[JdbcValueAccessor[T]].passOut(rs, name) )
-
-
-  given _opt_null [T <: AnyRef](using JdbcValueAccessor[T|Null]): JdbcValueAccessor[Option[T]] with //new JdbcValueAccessor_Option[T]
-    inline def passIn(stmt: PreparedStatement, index: Int, value: Option[T]): Unit = value match
-      case Some(t) => summon[JdbcValueAccessor[T]].passIn(stmt, index, t)
-      case None => stmt.setObject(index, null)
-
-    inline def passOut(rs: ResultSet, index: Int): Option[T] =
-      summon[JdbcValueAccessor[T|Null]].passOut(rs, index) match
-        case x: T@unchecked => Some(x)
-        case null => None
-
-    inline def passOut(rs: ResultSet, name: String): Option[T] =
-      summon[JdbcValueAccessor[T|Null]].passOut(rs, name) match
-        case x: T@unchecked => Some(x)
-        case null => None
+      else Some(summon[JdbcValueAccessor[T]].passOut(rs, name))
 
   given JdbcValueAccessor[Null] with
     inline def passIn(stmt: PreparedStatement, index: Int, value: Null): Unit = stmt.setNull(index, Types.CHAR)
@@ -116,88 +101,78 @@ object JdbcValueAccessor:
     inline def passOut(rs: ResultSet, index: Int): Double = rs.getDouble(index)
     inline def passOut(rs: ResultSet, name: String): Double = rs.getDouble(name)
 
-  given JdbcValueAccessor[String|Null] with
-    inline def passIn(stmt: PreparedStatement, index: Int, value: String|Null): Unit = stmt.setString(index, value)
-    inline def passOut(rs: ResultSet, index: Int): String|Null = rs.getString(index)
-    inline def passOut(rs: ResultSet, name: String): String|Null = rs.getString(name)
+  given JdbcValueAccessor[String] with
+    inline def passIn(stmt: PreparedStatement, index: Int, value: String): Unit = stmt.setString(index, value)
+    inline def passOut(rs: ResultSet, index: Int): String = rs.getString(index).asInstanceOf[String]
+    inline def passOut(rs: ResultSet, name: String): String = rs.getString(name).asInstanceOf[String]
 
-  given jva_bd0: JdbcValueAccessor[java.math.BigDecimal|Null] with
-    inline def passIn(stmt: PreparedStatement, index: Int, value: java.math.BigDecimal|Null): Unit =
+  given jva_bd0: JdbcValueAccessor[java.math.BigDecimal] with
+    inline def passIn(stmt: PreparedStatement, index: Int, value: java.math.BigDecimal): Unit =
       stmt.setBigDecimal(index, value)
-    inline def passOut(rs: ResultSet, index: Int): java.math.BigDecimal|Null = rs.getBigDecimal(index)
-    inline def passOut(rs: ResultSet, name: String): java.math.BigDecimal|Null = rs.getBigDecimal(name)
+    inline def passOut(rs: ResultSet, index: Int): java.math.BigDecimal = rs.getBigDecimal(index).asInstanceOf[java.math.BigDecimal]
+    inline def passOut(rs: ResultSet, name: String): java.math.BigDecimal = rs.getBigDecimal(name).asInstanceOf[java.math.BigDecimal]
 
-  given _jva_date0: JdbcValueAccessor[java.util.Date|Null] with
-    inline def passIn(stmt: PreparedStatement, index: Int, value: Date|Null): Unit =
+  given _jva_date0: JdbcValueAccessor[java.util.Date] with
+    inline def passIn(stmt: PreparedStatement, index: Int, value: Date): Unit =
       if(value == null) stmt.setTimestamp(index, null)
       else stmt.setTimestamp(index, new Timestamp(value.getTime))
-    inline def passOut(rs: ResultSet, index: Int): Date|Null = rs.getTimestamp(index) match
+    inline def passOut(rs: ResultSet, index: Int): Date = rs.getTimestamp(index) match
       case x: Timestamp => new Date(x.getTime)
-      case null => null
+      case null => null.asInstanceOf[Date]
 
-    inline def passOut(rs: ResultSet, name: String): Date|Null = rs.getTimestamp(name) match
+    inline def passOut(rs: ResultSet, name: String): Date = rs.getTimestamp(name) match
       case x: Timestamp => new Date(x.getTime)
-      case null => null
+      case null => null.asInstanceOf[Date]
 
-  given _jva_date2: JdbcValueAccessor[java.sql.Date|Null] with
-    inline def passIn(stmt: PreparedStatement, index: Int, value: java.sql.Date|Null): Unit = stmt.setDate(index, value)
-    inline def passOut(rs: ResultSet, index: Int): java.sql.Date|Null = rs.getDate(index)
-    inline def passOut(rs: ResultSet, name: String): java.sql.Date|Null = rs.getDate(name)
+  given _jva_date2: JdbcValueAccessor[java.sql.Date] with
+    inline def passIn(stmt: PreparedStatement, index: Int, value: java.sql.Date): Unit = stmt.setDate(index, value)
+    inline def passOut(rs: ResultSet, index: Int): java.sql.Date = rs.getDate(index).asInstanceOf[java.sql.Date]
+    inline def passOut(rs: ResultSet, name: String): java.sql.Date = rs.getDate(name).asInstanceOf[java.sql.Date]
 
-  given _jva_ts0: JdbcValueAccessor[Timestamp|Null] with
-    inline def passIn(stmt: PreparedStatement, index: Int, value: Timestamp|Null): Unit = stmt.setTimestamp(index, value)
-    inline def passOut(rs: ResultSet, index: Int): Timestamp|Null = rs.getTimestamp(index)
-    inline def passOut(rs: ResultSet, name: String): Timestamp|Null = rs.getTimestamp(name)
+  given _jva_ts0: JdbcValueAccessor[Timestamp] with
+    inline def passIn(stmt: PreparedStatement, index: Int, value: Timestamp): Unit = stmt.setTimestamp(index, value)
+    inline def passOut(rs: ResultSet, index: Int): Timestamp = rs.getTimestamp(index).asInstanceOf[Timestamp]
+    inline def passOut(rs: ResultSet, name: String): Timestamp = rs.getTimestamp(name).asInstanceOf[Timestamp]
 
-  given _jva_bd: JdbcValueAccessor[BigDecimal|Null] with
-    inline def passIn(stmt: PreparedStatement, index: Int, value: BigDecimal|Null): Unit =
+  given _jva_bd: JdbcValueAccessor[BigDecimal] with
+    inline def passIn(stmt: PreparedStatement, index: Int, value: BigDecimal): Unit =
       if(value == null) stmt.setBigDecimal(index, null)
       else stmt.setBigDecimal(index, value.bigDecimal)
-    inline def passOut(rs: ResultSet, index: Int): BigDecimal|Null =
+    inline def passOut(rs: ResultSet, index: Int): BigDecimal =
       val it = rs.getBigDecimal(index)
-      if (it != null) BigDecimal(it) else null
-    inline def passOut(rs: ResultSet, name: String): BigDecimal|Null =
+      if (it != null) BigDecimal(it) else null.asInstanceOf[BigDecimal]
+    inline def passOut(rs: ResultSet, name: String): BigDecimal =
       val it = rs.getBigDecimal(name)
-      if (it != null) BigDecimal(it) else null
+      if (it != null) BigDecimal(it) else null.asInstanceOf[BigDecimal]
 
-  given _jva_array0: JdbcValueAccessor[Array[Byte]|Null] with
-    inline def passIn(stmt: PreparedStatement, index: Int, value: Array[Byte]|Null): Unit = stmt.setBytes(index, value)
-    inline def passOut(rs: ResultSet, index: Int): Array[Byte]|Null = rs.getBytes(index)
-    inline def passOut(rs: ResultSet, name: String): Array[Byte]|Null = rs.getBytes(name)
+  given _jva_array0: JdbcValueAccessor[Array[Byte]] with
+    inline def passIn(stmt: PreparedStatement, index: Int, value: Array[Byte]): Unit = stmt.setBytes(index, value)
+    inline def passOut(rs: ResultSet, index: Int): Array[Byte] = rs.getBytes(index).asInstanceOf[Array[Byte]]
+    inline def passOut(rs: ResultSet, name: String): Array[Byte] = rs.getBytes(name).asInstanceOf[Array[Byte]]
 
-  given _jva_blob0: JdbcValueAccessor[Blob|Null] with
-    inline def passIn(stmt: PreparedStatement, index: Int, value: Blob|Null): Unit = stmt.setBlob(index, value)
-    inline def passOut(rs: ResultSet, index: Int): Blob|Null = rs.getBlob(index)
-    inline def passOut(rs: ResultSet, name: String): Blob|Null = rs.getBlob(name)
+  given _jva_blob0: JdbcValueAccessor[Blob] with
+    inline def passIn(stmt: PreparedStatement, index: Int, value: Blob): Unit = stmt.setBlob(index, value)
+    inline def passOut(rs: ResultSet, index: Int): Blob = rs.getBlob(index).asInstanceOf[Blob]
+    inline def passOut(rs: ResultSet, name: String): Blob = rs.getBlob(name).asInstanceOf[Blob]
 
-  given _jva_clob0: JdbcValueAccessor[Clob|Null] with
-    inline def passIn(stmt: PreparedStatement, index: Int, value: Clob|Null): Unit = stmt.setClob(index, value)
-    inline def passOut(rs: ResultSet, index: Int): Clob|Null = rs.getClob(index)
-    inline def passOut(rs: ResultSet, name: String): Clob|Null = rs.getClob(name)
+  given _jva_clob0: JdbcValueAccessor[Clob] with
+    inline def passIn(stmt: PreparedStatement, index: Int, value: Clob): Unit = stmt.setClob(index, value)
+    inline def passOut(rs: ResultSet, index: Int): Clob = rs.getClob(index).asInstanceOf[Clob]
+    inline def passOut(rs: ResultSet, name: String): Clob = rs.getClob(name).asInstanceOf[Clob]
 
-  /**
-   * provide JdbcValueAccessor for T where T is an reference type
-   */
-  given _nn[T <: AnyRef](using JdbcValueAccessor[T|Null]): JdbcValueAccessor[T] with
-    inline def passIn(stmt: PreparedStatement, index: Int, value: T): Unit = summon[JdbcValueAccessor[T|Null]].passIn(stmt, index, value)
-    inline def passOut(rs: ResultSet, index: Int): T = summon[JdbcValueAccessor[T|Null]].passOut(rs, index).nn
-    inline def passOut(rs: ResultSet, name: String): T = summon[JdbcValueAccessor[T|Null]].passOut(rs, name).nn
-
-  /**
-   * provide JdbcValueAccessor for T|Null where T is a primitive type
-   */
-  given _null[ T<: AnyVal](using JdbcValueAccessor[T]): JdbcValueAccessor[T|Null] with
+  // JdbcValueAccessor[T] --> JdbcValueAccessor[T | Null]
+  given _null[T](using JdbcValueAccessor[T]): JdbcValueAccessor[T|Null] with
     inline def passIn(stmt: PreparedStatement, index: Int, value: T|Null): Unit =
-      if(value == null) stmt.setNull(index, java.sql.Types.VARCHAR)
-      else summon[JdbcValueAccessor[T]].passIn(stmt, index, value)
+      if(value == null) stmt.setObject(index, null)
+      else summon[JdbcValueAccessor[T]].passIn(stmt, index, value.asInstanceOf[T])
 
     inline def passOut(rs: ResultSet, index: Int): T|Null =
-      val it = summon[JdbcValueAccessor[T]].passOut(rs, index)
-      if(rs.wasNull) null else it
+      if(rs.getObject(index) == null) null
+      else summon[JdbcValueAccessor[T]].passOut(rs, index)
 
     inline def passOut(rs: ResultSet, name: String): T|Null =
-      val it = summon[JdbcValueAccessor[T]].passOut(rs, name)
-      if(rs.wasNull) null else it
+      if(rs.getObject(name) == null) null
+      else summon[JdbcValueAccessor[T]].passOut(rs, name)
 
 /**
   * any record level(a table row) having a ResultSetMapper context bound can used in `rows[T](sql)`
@@ -277,6 +252,7 @@ object JdbcValue:
 
   given _nn [T <: AnyVal: JdbcValueAccessor]: Conversion[Option[T], JdbcValue[Option[T]]] with
     override def apply(t: Option[T]): JdbcValue[Option[T]] = JdbcValue(t)(using summon[JdbcValueAccessor[Option[T]]])
+
 
 extension (sc: StringContext)
   def sql(args: JdbcValue[?]|Null *): SQLWithArgs = SQLWithArgs(sc.parts.mkString("?"), args)
