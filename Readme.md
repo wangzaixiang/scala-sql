@@ -80,7 +80,7 @@ scala-sql enhance `java.sql.Connection` & `java.sql.DataSource` with more method
   - Case Class. Currently, the scala-sql provide a macro which support automated generate the `ResultSetMapper` of a 
   case class, so you need not writing the mapping code by hand, the macro will automate generate it.
   - `Row` exists when you don't provide a mapping type, you can think `Row` is a deattached `ResultSet` row.
-  so a simple `rows[Row](sql"statement")` can used to recieve data from database.
+  so a simple `rows[Row](sql"statement")` can used to receive data from database.
   - primitive types. if your statment only select 1 column such as `select count(*) from table`, you can even using the 
   primitive sql types such as `rows[Int](sql"statement"")`, this include
     - Byte, Short, Int, Long, java.math.BigDecimal, scala.BigDecimal
@@ -93,7 +93,7 @@ scala-sql enhance `java.sql.Connection` & `java.sql.DataSource` with more method
     ...
   }
   ```
-  also, you can use `Case Class` or `Row` or `primitive sql types` for recieve the mapping. 
+  also, you can use `Case Class` or `Row` or `primitive sql types` for receive the mapping. 
 - generateKey
 - withStatement
   ```scala
