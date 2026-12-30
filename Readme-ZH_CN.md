@@ -1,14 +1,15 @@
 utility scala-sql
 =================
 
-scala-sql 2.0 是一个轻量级的 scala jdbc 库，它是一个简单的JDBC的封装，以提供类型安全的、简洁的scala API。
-- 没有新概念。你会用JDBC，就会发现scala-sql很自然。只需要1-2小时，你就会完全熟悉。
-- scala风格，强类型支持、case class支持（不可变风格）。
-- 可以扩展的数据类型支持。
-- 通过macro提供强大的类型支持。
-- 编译时期的SQL语法检查。
-- 提供 Row 类型，无需定义case class也可以读取数据。
+scala-sql 是一个轻量级的 Scala JDBC 库，基于 Scala 3.9.0 LTS，提供类型安全、简洁的 Scala API。
+- 没有新概念。你会用 JDBC，就会发现 scala-sql 很自然。只需要 1-2 小时，你就会完全熟悉。
+- Scala 风格，强类型支持、case class / NamedTuple 支持（不可变风格）。
+- 可以通过 `JdbcValueAccessor` 扩展新数据类型。
+- 通过 macro 提供强大的类型支持。
+- 编译时期的 SQL 语法检查。
+- 提供 `Row` 类型，无需定义 case class 也可以读取数据。
 - 提供强类型的 batch API。
+- 提供 `BeanBuilder`，在编译期安全地转换 case class 与 NamedTuple。
 
 
 # 基本用法
@@ -66,18 +67,23 @@ scala-sql 为 `java.sql.Connection` & `java.sql.DataSource` 提供了如下增�
   scala-sql 提供了一个简单的 ORM 机制，在这个例子中，我们只需要定义一个 `case class`，就可以完成从ResultSet到 case class的映射工作。而且，
   有别于其他的框架，scala-sql是通过 Macro，在编译时期就自动生成了从 ResultSet 到 Case Class 的转换代码，不会使用到反射方式，性能非常高。
 
-  `rows[T](sql)` 这里的 T 可以是： 
-  - Case Class. 
-  - `Row` 可以理解为 Row 是一个离线的 ResultSet 行，它提供了和ResultSet一样的API，如 getInt(index) 、getString(name)等。
-  - 基础类型. 如果我们的SQL语句只查询单个字段，那么可以直接使用 `rows[Int](sql"statement"")` 这种形式。
-  
-- foreach
+  `rows[T](sql)` 这里的 T 可以是：
+  - Case Class，宏会在编译期自动生成 `ResultSetMapper`。
+  - NamedTuple，字段标签与 ResultSet 列标签匹配（不一致时使用 SQL 别名）：
+    ```scala
+    type UserRow = (id: Int, name: String, active: Boolean)
+    val rows = dataSource.rows[UserRow](sql"select id, name, is_active as active from users")
+    ```
+  - `Row`，可以理解为离线的 ResultSet 行，提供 `getInt(index)`、`getString(name)` 等 API。
+  - 基础类型，单列查询可直接使用 `rows[Int](sql"select count(*) from users")`，支持 `Byte/Short/Int/Long/Float/Double/BigDecimal/String/Date/Timestamp` 以及 `String | Null` 等可空类型。
+
+- eachRow
   ```scala
-  dataSource.foreach(sql"select * from users where name like ${name}" { u: User =>
+  dataSource.eachRow(sql"select * from users where name like ${name}") { u: User =>
     ...
   }
   ```
-  与 rows 相似。foreach 在迭代中执行代码，而不是返回一个 List[T]。
+  与 `rows` 相似，在迭代中执行代码，而不是返回 `List[T]`；同样支持 Case Class、NamedTuple、`Row` 和基础类型。
 - [batch 处理](docs/batch.md)
   scala-sql提供了一种友好的方式来处理batch insert/update.
   ```scala
@@ -108,7 +114,8 @@ scala-sql 为 `java.sql.Connection` & `java.sql.DataSource` 提供了如下增�
 
   }
   ```
-  scala-sql还提供 `conn.createMySQLBatch` 方式，支持mysql的特定语法：`insert into table set col1=?, col2 =?` 并在编译期，转化为`insert into table (col1, col2) values(?,?)`的形式，使其也具备批量提交的能力。
+  scala-sql 还提供 `conn.createMysqlBatch` 方式，支持 MySQL 的特定语法：`insert into table set col1=?, col2 =?`，并在编译期转化为 `insert into table (col1, col2) values(?,?)` 的形式，使其也具备批量提交的能力。
+  `dataSource.createBatch` / `createMysqlBatch` 返回的 batch 会持有连接，并在 `batch.close()` 时关闭；`conn.createBatch` / `createMysqlBatch` 的连接仍由调用方管理。
 - generateKey
 - withStatement
   ```scala
@@ -123,9 +130,23 @@ scala-sql 为 `java.sql.Connection` & `java.sql.DataSource` 提供了如下增�
   ```
 - withTransaction
   ```scala
-  dataSource.withTransaction { conn: Conntion => ...
+  dataSource.withTransaction { conn: Connection => ...
   }
   ```
+
+# NamedTuple 与 BeanBuilder
+Scala 3 的 `NamedTuple` 可以直接用于 `rows`、`row`、`eachRow` 和 `BeanBuilder`：
+
+```scala
+case class User(id: Int, name: String, active: Boolean)
+type UserRow = (id: Int, name: String, active: Boolean)
+
+val users = dataSource.rows[UserRow](sql"select id, name, is_active as active from users")
+val row: UserRow = BeanBuilder.build[UserRow](User(1, "Alice", true))
+val user: User = BeanBuilder.build[User](row)
+```
+
+`BeanBuilder.build[T](sources...)(additions...)` 按字段名在 case class 与 NamedTuple 之间转换，支持嵌套结构、`Option`、集合以及自身/互递归类型。
 
 # 编译期语法检查
 scala-sql 可以在编译时对源代码中的sql"statement"进行语法检查，诸如SQL语法错误，或者错误的表名、字段名拼写错误等，可以自动检查出来
@@ -145,7 +166,7 @@ This include:
 
 # ResultSetMapper[T]
 scala-sql define type class `ResultSetMapper[T]`, any type which has an implicit context of `ResultSetMapper`
-can be mapped to a ResulSet, thus, can be used in the `rows[T]`, `row[T]`, `foreach[T]` operations.
+can be mapped to a ResulSet, thus, can be used in the `rows[T]`, `row[T]`, `eachRow[T]` operations.
 
 instead of writing the ResultSetMapper yourself, scala-sql provide a Macro which automate generate the
 mapper for Case Class. 
@@ -155,5 +176,5 @@ So, does it support all `Case Class` ? of couse not, eg. you Case class `case cl
 sbt 依赖:
 =====
 ```sbt
-libraryDependencies +=  "com.github.wangzaixiang" %% "scala-sql" % "2.0.7"
+libraryDependencies += "com.github.wangzaixiang" %% "wsql" % "3.0.0-RC2"
 ```

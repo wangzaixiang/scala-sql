@@ -3,13 +3,14 @@ utility scala-sql
 
 [中文版本帮助](Readme-ZH_CN.md)
 
-scala-sql 2.0 is the simple scala sql api on top of JDBC.
-- Little new concepts, just a light enclosing api on top of JDBC. Learning scala-sql is 1-2 hours if you familar with JDBC.
-- scala friend api, designed for stronger typed, immutable and functional programming
-- extensible for new data types.
-- simple typed mapping, via macro.
-- compile time SQL grammer check.
-- deattached Row for common use without mapping.
+scala-sql is the simple Scala SQL API on top of JDBC, built for Scala 3.9.0 LTS.
+- Little new concepts, just a light wrapper on top of JDBC. Learning scala-sql is 1-2 hours if you are familiar with JDBC.
+- Scala-friendly API, designed for strong typing, immutability and functional programming.
+- Extensible JDBC value support via `JdbcValueAccessor`.
+- Macro-based typed mapping to case classes, NamedTuples and primitive types.
+- Compile-time SQL grammar check.
+- Detached `Row` for common use without mapping.
+- `BeanBuilder` for compile-time-safe conversion between case classes and NamedTuples.
 
 # Planning Features
 
@@ -17,7 +18,7 @@ scala-sql 2.0 is the simple scala sql api on top of JDBC.
 - [X] Batch API
 - [ ] Client Side Sharding(Sharding-JDBC) support
 
-# Basic usgae
+# Basic usage
 scala-sql enhance `java.sql.Connection` & `java.sql.DataSource` with more methods:
 - executeUpdate
   ```scala
@@ -74,26 +75,27 @@ scala-sql enhance `java.sql.Connection` & `java.sql.DataSource` with more method
     val users: List[User] = dataSource.rows[User](sql"select * from users where name like ${name}")
   ```
   scala-sql provide a Simple ORM mechanism, any object of type `T` which has a implict `ResultSetMapper[T]`
-  can be used in rows, row, foreach method.
+  can be used in rows, row and eachRow operations.
   
-  `rows[T](sql)` where T can be 
-  - Case Class. Currently, the scala-sql provide a macro which support automated generate the `ResultSetMapper` of a 
-  case class, so you need not writing the mapping code by hand, the macro will automate generate it.
-  - `Row` exists when you don't provide a mapping type, you can think `Row` is a deattached `ResultSet` row.
-  so a simple `rows[Row](sql"statement")` can used to recieve data from database.
-  - primitive types. if your statment only select 1 column such as `select count(*) from table`, you can even using the 
-  primitive sql types such as `rows[Int](sql"statement"")`, this include
-    - Byte, Short, Int, Long, java.math.BigDecimal, scala.BigDecimal
-    - String
-    - java.sql.Date, java.sql.Time, java.sql.DateTime, java.sql.Timestamp
-  
-- foreach
+  `rows[T](sql)` where T can be
+  - Case Class. The macro automatically generates the `ResultSetMapper` for a case class.
+  - NamedTuple. Field labels are matched against ResultSet column labels (use SQL aliases when they differ):
+    ```scala
+    type UserRow = (id: Int, name: String, active: Boolean)
+    val rows = dataSource.rows[UserRow](sql"select id, name, is_active as active from users")
+    ```
+  - `Row`, a detached `ResultSet` row, when no mapping type is needed.
+  - Primitive SQL types for single-column queries, e.g. `rows[Int](sql"select count(*) from users")`.
+    Supported types include `Byte`, `Short`, `Int`, `Long`, `Float`, `Double`, `BigDecimal`, `String`,
+    `java.sql.Date`, `java.sql.Timestamp`, and nullable variants such as `String | Null`.
+
+- eachRow
   ```scala
-  dataSource.foreach(sql"select * from users where name like ${name}" { u: User =>
+  dataSource.eachRow(sql"select * from users where name like ${name}") { u: User =>
     ...
   }
   ```
-  also, you can use `Case Class` or `Row` or `primitive sql types` for recieve the mapping. 
+  Case classes, NamedTuples, `Row` and primitive types are all supported.
 - generateKey
 - withStatement
   ```scala
@@ -108,10 +110,27 @@ scala-sql enhance `java.sql.Connection` & `java.sql.DataSource` with more method
   ```
 - withTransaction
   ```scala
-  dataSource.withTransaction { conn: Conntion => ...
+  dataSource.withTransaction { conn: Connection => ...
   }
   ```
-- [Batch API](docs/batch.md) provide a scala style API for batch operation, special support for MySQL Grammar
+- [Batch API](docs/batch.md) provides a Scala-style API for batch operations, with special support for MySQL grammar.
+  `dataSource.createBatch` / `createMysqlBatch` return batches that own their connection and close it on `batch.close()`.
+  `conn.createBatch` / `createMysqlBatch` keep the connection owned by the caller.
+
+# NamedTuple and BeanBuilder
+Scala 3 `NamedTuple` values can be used directly with `rows`, `row`, `eachRow` and `BeanBuilder`:
+
+```scala
+case class User(id: Int, name: String, active: Boolean)
+type UserRow = (id: Int, name: String, active: Boolean)
+
+val users = dataSource.rows[UserRow](sql"select id, name, is_active as active from users")
+val row: UserRow = BeanBuilder.build[UserRow](User(1, "Alice", true))
+val user: User = BeanBuilder.build[User](row)
+```
+
+`BeanBuilder.build[T](sources...)(additions...)` converts by field name between case classes and NamedTuples.
+It supports nested products, `Option`, collections and self/mutually recursive types.
 
 # Compile-Time grammar check
 1. write a scala-sql.properties in current directory 
@@ -131,7 +150,7 @@ This include:
 
 # ResultSetMapper[T]
 scala-sql define type class `ResultSetMapper[T]`, any type which has an implicit context of `ResultSetMapper`
-can be mapped to a ResulSet, thus, can be used in the `rows[T]`, `row[T]`, `foreach[T]` operations.
+can be mapped to a ResulSet, thus, can be used in the `rows[T]`, `row[T]`, `eachRow[T]` operations.
 
 instead of writing the ResultSetMapper yourself, scala-sql provide a Macro which automate generate the
 mapper for Case Class. 
@@ -141,7 +160,7 @@ So, does it support all `Case Class` ? of couse not, eg. you Case class `case cl
 sbt usage:
 =====
 ```sbt
-libraryDependencies +=  "com.github.wangzaixiang" %% "scala-sql" % "2.0.7"
+libraryDependencies += "com.github.wangzaixiang" %% "wsql" % "3.0.0-RC2"
 ```
 
 
