@@ -29,6 +29,7 @@
 
 ### NamedTuple 映射
 
+- 反射 API 实验与实现参考见 [`namedtuple_reflection.md`](./namedtuple_reflection.md)。
 - 通过 Scala 3 的 NamedTuple 类型与 `Tuple`/`NamedTuple` API 读取字段标签与值。
 - `ResultSetMapper[NamedTuple]`：
   - 按字段标签对应的列名从 `ResultSet` 读取值。
