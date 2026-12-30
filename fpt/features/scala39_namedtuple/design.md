@@ -33,6 +33,7 @@
 - 通过 Scala 3 的 NamedTuple 类型与 `Tuple`/`NamedTuple` API 读取字段标签与值。
 - `ResultSetMapper[NamedTuple]`：
   - 按字段标签对应的列名从 `ResultSet` 读取值。
+  - 默认 `IdentityMapping`；`@UseColumnMapper` 写在 NamedTuple 类型别名上时，需要通过显式 `given ResultSetMapper[Alias] = ResultSetMapper.derived[Alias]` 保留别名信息（`material` 自动派生会在隐式解析时展开别名）。
   - 复用已有 `JdbcValueAccessor[T]` 与 `Option`/默认语义（NamedTuple 无默认值）。
 - `BeanBuilder`：
   - NamedTuple 作为源对象时按标签提供字段。

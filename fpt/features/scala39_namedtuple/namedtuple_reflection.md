@@ -71,6 +71,8 @@ type NT2 = (userName: String, userId: Int)
 
 结论：若要支持 NamedTuple 类型的列名映射注解，应在 `dealias` 之前从原始类型/别名 symbol 提取注解；否则默认使用 `IdentityMapping`。
 
+补充实测（实现阶段）：`rows[MappedRow]` 走 `ResultSetMapper.material` 自动派生时，隐式解析会把类型别名 `MappedRow` 展开为底层 NamedTuple 类型，别名上的注解随之丢失；若通过显式 `given ResultSetMapper[MappedRow] = ResultSetMapper.derived[MappedRow]` 并在作用域内 `import ...given`，则宏内的 `T` 保留别名 symbol，可正确读取 `@UseColumnMapper`。因此 NamedTuple 默认使用 `IdentityMapping`，自定义 mapper 需显式 given。
+
 ## 3. Mirror API
 
 实测 `summon[Mirror.ProductOf[(name: String, age: Int)]]` 可解析，镜像信息如下：
