@@ -47,7 +47,7 @@ given ConnectionOps with
 
     def executeUpdate(stmt: SQLWithArgs): Int = executeUpdateWithGenerateKey(stmt)(NoopProcessor)
 
-    inline private def setStatementArgs(stmt: PreparedStatement, args: Seq[JdbcValue[_]|Null]) =
+    inline private def setStatementArgs(stmt: PreparedStatement, args: Seq[JdbcValue[?]|Null]) =
       args.zipWithIndex.foreach { case (v, idx) =>
         if (v == null) stmt.setNull(idx + 1, Types.VARCHAR) else v.passIn(stmt, idx + 1)
       }
@@ -59,9 +59,9 @@ given ConnectionOps with
 
       try
         setStatementArgs(prepared, stmt.args)
-        if(LOG.isDebugEnabled) LOG.debug("SQL Preparing: {} args: {}", Seq(stmt.sql, stmt.args): _*)
+        if(LOG.isDebugEnabled) LOG.debug("SQL Preparing: {} args: {}", Seq(stmt.sql, stmt.args)*)
 
-        val result = prepared.executeUpdate().nn
+        val result = prepared.executeUpdate()
         if(processGenerateKeys != NoopProcessor)
           val keys = prepared.getGeneratedKeys.nn
           processGenerateKeys(keys)
@@ -87,7 +87,7 @@ given ConnectionOps with
     def eachRow[T: ResultSetMapper](sql: SQLWithArgs)(f: T => Unit): Unit = withPreparedStatement(sql.sql): prepared =>
       setStatementArgs(prepared, sql.args)
 
-      if(LOG.isDebugEnabled) LOG.debug("SQL Preparing: {} args: {}", Seq(sql.sql, sql.args): _*)
+      if(LOG.isDebugEnabled) LOG.debug("SQL Preparing: {} args: {}", Seq(sql.sql, sql.args)*)
 
       val mapper = summon[ResultSetMapper[T]]
       val rs = prepared.executeQuery().nn
@@ -102,7 +102,7 @@ given ConnectionOps with
       val buffer = new ListBuffer[T]()
       setStatementArgs(prepared, sql.args)
 
-      if(LOG.isDebugEnabled) LOG.debug("SQL Preparing: {} args: {}", Seq(sql.sql, sql.args): _*)
+      if(LOG.isDebugEnabled) LOG.debug("SQL Preparing: {} args: {}", Seq(sql.sql, sql.args)*)
 
       val rs = prepared.executeQuery().nn
 
@@ -116,7 +116,7 @@ given ConnectionOps with
       val buffer = new ListBuffer[(T1, T2)]()
       setStatementArgs(prepared, sql.args)
 
-      if(LOG.isDebugEnabled) LOG.debug("SQL Preparing: {} args: {}", Seq(sql.sql, sql.args): _*)
+      if(LOG.isDebugEnabled) LOG.debug("SQL Preparing: {} args: {}", Seq(sql.sql, sql.args)*)
 
       val rs = prepared.executeQuery().nn
 
@@ -133,7 +133,7 @@ given ConnectionOps with
       val buffer = new ListBuffer[(T1, T2, T3)]()
       setStatementArgs(prepared, sql.args)
 
-      if(LOG.isDebugEnabled) LOG.debug("SQL Preparing: {} args: {}", Seq(sql.sql, sql.args): _*)
+      if(LOG.isDebugEnabled) LOG.debug("SQL Preparing: {} args: {}", Seq(sql.sql, sql.args)*)
 
       val rs = prepared.executeQuery().nn
 
@@ -151,7 +151,7 @@ given ConnectionOps with
       val buffer = new ListBuffer[(T1, T2, T3, T4)]()
       setStatementArgs(prepared, sql.args)
 
-      if(LOG.isDebugEnabled) LOG.debug("SQL Preparing: {} args: {}", Seq(sql.sql, sql.args): _*)
+      if(LOG.isDebugEnabled) LOG.debug("SQL Preparing: {} args: {}", Seq(sql.sql, sql.args)*)
 
       val rs = prepared.executeQuery().nn
 
@@ -169,7 +169,7 @@ given ConnectionOps with
     def row[T: ResultSetMapper](sql: SQLWithArgs): Option[T] = withPreparedStatement(sql.sql): prepared =>
       setStatementArgs(prepared, sql.args)
 
-      if(LOG.isDebugEnabled) LOG.debug("SQL Preparing: {} args: {}", Seq(sql.sql, sql.args): _*)
+      if(LOG.isDebugEnabled) LOG.debug("SQL Preparing: {} args: {}", Seq(sql.sql, sql.args)*)
 
       val rs = prepared.executeQuery().nn
 
@@ -188,7 +188,7 @@ given ConnectionOps with
     def joinRow2[T1: ResultSetMapper, T2: ResultSetMapper](sql: SQLWithArgs): Option[(T1, T2)] = withPreparedStatement(sql.sql): prepared =>
       setStatementArgs(prepared, sql.args)
 
-      if(LOG.isDebugEnabled) LOG.debug("SQL Preparing: {} args: {}", Seq(sql.sql, sql.args): _*)
+      if(LOG.isDebugEnabled) LOG.debug("SQL Preparing: {} args: {}", Seq(sql.sql, sql.args)*)
 
       val rs = prepared.executeQuery().nn
       var result: Option[(T1, T2)] = None
@@ -209,7 +209,7 @@ given ConnectionOps with
     def joinRow3[T1: ResultSetMapper, T2: ResultSetMapper, T3: ResultSetMapper](sql: SQLWithArgs): Option[(T1, T2, T3)] = withPreparedStatement(sql.sql): prepared =>
       setStatementArgs(prepared, sql.args)
 
-      if(LOG.isDebugEnabled) LOG.debug("SQL Preparing: {} args: {}", Seq(sql.sql, sql.args): _*)
+      if(LOG.isDebugEnabled) LOG.debug("SQL Preparing: {} args: {}", Seq(sql.sql, sql.args)*)
 
       val rs = prepared.executeQuery().nn
 
@@ -232,7 +232,7 @@ given ConnectionOps with
     def joinRow4[T1: ResultSetMapper, T2: ResultSetMapper, T3: ResultSetMapper, T4: ResultSetMapper](sql: SQLWithArgs): Option[(T1, T2, T3, T4)] = withPreparedStatement(sql.sql): prepared =>
       setStatementArgs(prepared, sql.args)
 
-      if(LOG.isDebugEnabled) LOG.debug("SQL Preparing: {} args: {}", Seq(sql.sql, sql.args): _*)
+      if(LOG.isDebugEnabled) LOG.debug("SQL Preparing: {} args: {}", Seq(sql.sql, sql.args)*)
 
       val rs = prepared.executeQuery().nn
 
@@ -256,7 +256,7 @@ given ConnectionOps with
     def queryInt(sql: SQLWithArgs): Int = withPreparedStatement(sql.sql): prepared =>
       setStatementArgs(prepared, sql.args)
 
-      if(LOG.isDebugEnabled) LOG.debug("SQL Preparing: {} args: {}", Seq(sql.sql, sql.args): _*)
+      if(LOG.isDebugEnabled) LOG.debug("SQL Preparing: {} args: {}", Seq(sql.sql, sql.args)*)
 
       val rs = prepared.executeQuery().nn
 

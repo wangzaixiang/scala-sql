@@ -96,8 +96,8 @@ object Row {
 
   private class DateCell(name:String, sqltype:Int, value: java.sql.Date) extends Cell(name, sqltype, value):
     override def getDate: Date  = value
-    override def getTime: Time = new Time(value.getTime.nn)
-    override def getTimestamp: Timestamp  = new Timestamp(value.getTime.nn)
+    override def getTime: Time = new Time(value.getTime)
+    override def getTimestamp: Timestamp  = new Timestamp(value.getTime)
 
     override def getLong: Long = ???
 
@@ -136,7 +136,7 @@ object Row {
     override def getString: String = ???
 
   private def resultSetToRow(meta: ResultSetMetaData, rs: ResultSet): Row =
-    val cells: Seq[Cell[_]] = {
+    val cells: Seq[Cell[?]] = {
       for (i <- 1 to meta.getColumnCount) yield {
         val name = meta.getColumnLabel(i).nn
         val sqltype = meta.getColumnType(i)
@@ -183,10 +183,10 @@ object Row {
 }
 
 // make Row extends ResultSet so we can using JavaValueAccessor.
-class Row(val cells: Seq[Row.Cell[_]]) extends ResultSet:
+class Row(val cells: Seq[Row.Cell[?]]) extends ResultSet:
   import Row._
 
-  private lazy val cellsByName: Map[String, Cell[_]] = cells.map: cell =>
+  private lazy val cellsByName: Map[String, Cell[?]] = cells.map: cell =>
     (cell.name.toLowerCase.nn, cell)
   .toMap
 
@@ -264,8 +264,8 @@ class Row(val cells: Seq[Row.Cell[_]]) extends ResultSet:
   def getNString(columnLabel: String): String = ???
   def getNClob(columnIndex: Int): NClob = ???
   def getNClob(columnLabel: String): NClob = ???
-  def getObject(columnIndex: Int, map: util.Map[String, Class[_]]): AnyRef = ???
-  def getObject(columnLabel: String, map: util.Map[String, Class[_]]): AnyRef = ???
+  def getObject(columnIndex: Int, map: util.Map[String, Class[?]]): AnyRef = ???
+  def getObject(columnLabel: String, map: util.Map[String, Class[?]]): AnyRef = ???
   def getObject[T](columnIndex: Int, `type`: Class[T]): T = ???
   def getObject[T](columnLabel: String, `type`: Class[T]): T = ???
   def updateByte(columnIndex: Int, x: Byte): Unit = ???
@@ -408,6 +408,6 @@ class Row(val cells: Seq[Row.Cell[_]]) extends ResultSet:
   def updateBinaryStream(columnIndex: Int, x: InputStream): Unit = ???
   def updateBinaryStream(columnLabel: String, x: InputStream): Unit = ???
   def unwrap[T](iface: Class[T]): T = ???
-  def isWrapperFor(iface: Class[_]): Boolean = ???
+  def isWrapperFor(iface: Class[?]): Boolean = ???
 
 

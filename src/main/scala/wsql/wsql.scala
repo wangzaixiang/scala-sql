@@ -228,7 +228,7 @@ object ResultSetMapper:
   given _rsm_date0: ResultSetMapper[java.util.Date|Null] with
     override def from(rs: ResultSet): Date|Null =
      rs.getTimestamp(1) match
-       case x: Timestamp => new java.util.Date(x.getTime.nn)
+       case x: Timestamp => new java.util.Date(x.getTime)
        case null => null
 
   given _rsm_date: ResultSetMapper[java.sql.Date|Null] with
@@ -260,7 +260,7 @@ extension (sc: StringContext)
   /**
     * SQL"" will validate the sql statement at compiler time.
     */
-  def SQL(args: JdbcValue[_]*): SQLWithArgs = ??? // macro  Macros.parseSQL
+  def SQL(args: JdbcValue[?]*): SQLWithArgs = ??? // macro  Macros.parseSQL
 
 given Conversion[String, SQLWithArgs] with
   override def apply(stmt: String): SQLWithArgs = SQLWithArgs(stmt, Seq.empty)
@@ -305,7 +305,7 @@ class IdentityMapping extends CaseClassColumnMapper:
  * annotated on a case class, to specify the column mapper, such as @UseColumnMapper(classOf[Camel2UnderscoreMapper])
  * default using IdentityMapping
  */
-class UseColumnMapper(value: Class[_ <: CaseClassColumnMapper]) extends StaticAnnotation
+class UseColumnMapper(value: Class[? <: CaseClassColumnMapper]) extends StaticAnnotation
 
 /**
  * inlined into ResultSetMapperMacro to access the field's value with Default

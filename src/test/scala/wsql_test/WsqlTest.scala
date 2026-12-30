@@ -185,7 +185,7 @@ class WsqlTest extends AnyFunSuite {
       val rows = dataSource.rows[Test3]("select * from test1")
     }
 //    println("caught: " + caught.getMessage)
-    assert(caught.getMessage.nn contains """Column "small_int2" not found """)
+    assert(caught.getMessage.nn.contains("""Column "small_int2" not found """))
   }
 
 }

@@ -21,7 +21,7 @@ object ResultSetMapperMacros:
             case '{ $x: t } =>
               TypeRepr.of[t].widen.asInstanceOf[AppliedType] match
                 case AppliedType(base, List(clazz)) =>
-                  Class.forName(clazz.widen.show).nn.newInstance().asInstanceOf[CaseClassColumnMapper]
+                  Class.forName(clazz.widen.show).nn.getDeclaredConstructor().newInstance().asInstanceOf[CaseClassColumnMapper]
         case None => IdentityMapping()
         case _ => report.error("UseColumnMapper annotation must be classOf[CaseClassColumnMapper]"); IdentityMapping()
 

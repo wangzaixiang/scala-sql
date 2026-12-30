@@ -8,18 +8,15 @@ import wsql.{given, *}
  */
 object SampleDB {
 
-  val (dataSource, conn) = {
-    val ds = new org.h2.jdbcx.JdbcDataSource
-    ds.setURL("jdbc:h2:mem:db1")
-    ds.setUser("sa")
-    ds.setPassword("")
+  private val ds = new org.h2.jdbcx.JdbcDataSource
+  ds.setURL("jdbc:h2:mem:db1")
+  ds.setUser("sa")
+  ds.setPassword("")
 
-    val conn = ds.getConnection.nn
+  val dataSource: DataSource = ds
+  val conn: java.sql.Connection = ds.getConnection.nn
 
-    prepareDB(ds)
-
-    (ds, conn)
-  }
+  prepareDB(ds)
 
   private def prepareDB(dataSource: DataSource): Unit = {
 
@@ -39,7 +36,7 @@ object SampleDB {
       """)
 
     // table: test1 for column types test
-    dataSource executeUpdate
+    dataSource.executeUpdate(
       sql"""
         drop table if exists test1;
 
@@ -77,7 +74,7 @@ object SampleDB {
           created_at = '2020-01-01 00:00:00',
           updated_at = '2020-01-01 00:00:00',
           blob_value = '74657374'
-      """
+      """)
   }
 
 }

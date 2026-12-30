@@ -50,6 +50,7 @@ object BuilderMacros {
                   val typeApply = TypeApply( map, List( TypeTree.of[b] ) )
                     Some( Apply(typeApply, List(conv.asTerm)).asExpr.asInstanceOf[Expr[t]] )
                 case _ => None
+            case _ => None
 
         case _ => None
 
@@ -72,6 +73,7 @@ object BuilderMacros {
                   val typeApply = TypeApply( map, List( TypeTree.of[b] ) )
                   Some( Apply(typeApply, List(conv2.asTerm)).asExpr.asInstanceOf[Expr[t]] )
                 case _ => None
+            case _ => None
 
         case _ => None
 
@@ -183,6 +185,7 @@ object BuilderMacros {
             (x.asTerm.tpe.asType, field.tree.asInstanceOf[ValDef].tpt.tpe.asType) match
               case ('[f], '[t]) =>
                 tryBuildExpr[f, t](x.asInstanceOf[Expr[f]])
+              case _ => None
           case _ =>
             report.error(s"field $name exists in multiple sources")  // TODO more information
             None
