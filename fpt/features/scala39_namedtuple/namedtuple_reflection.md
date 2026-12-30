@@ -177,6 +177,12 @@ val elem  = '{ $tuple.productElement($idx) }
 - 源字段取值使用 `Select.unique(term, name)`（NamedTuple 会失败）。
 - 目标构造使用 `Select(New(TypeTree.of[T]), primaryConstructor)`（NamedTuple 无构造器 symbol）。
 
+实现阶段补充实测：
+
+- 宏参数中的局部变量 `val nt: (id: Int, name: String)` 在 `term.tpe` 中表现为单例类型 `nt.type`（`TermRef`），必须使用 `term.tpe.widen` 后再 `dealias`/识别 NamedTuple；直接 `term.tpe.dealias` 仍停留在 `TermRef`。
+- `sources` 参数原为 `AnyRef*`，但 NamedTuple 静态类型不满足 `AnyRef`（其不透明类型上界为 `AnyNamedTuple`），会导致 `BeanBuilder.build[User](nt)` 无法通过重载解析；需放宽为 `Any*`。
+- 直接把 NamedTuple 字面量作为 varargs 参数传入 `BeanBuilder.build[T]((name = "x", age = 1))` 时，编译器在向 `Any*` 适配时会将其类型变为底层 `Tuple2`，标签信息在 AST 中丢失；先赋给带 NamedTuple 类型的变量再传入可保留标签。`Wrapper` 等 case class 字段中的 NamedTuple 因字段声明类型明确，可正常保留。
+
 需要补充：
 
 - 目标/源类型统一判断“是否 NamedTuple”（`dealias` 后 `AppliedType` + 构造器符号判断）。

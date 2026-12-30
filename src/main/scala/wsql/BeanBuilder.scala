@@ -107,7 +107,7 @@ object BeanBuilder {
     *       6. Collection type conversion (List[A] => Array[B])
     *       7. Recursive case class conversion
     */
-  inline def build[T:deriving.Mirror.ProductOf](inline sources: AnyRef*): T =
+  inline def build[T:deriving.Mirror.ProductOf](inline sources: Any*): T =
     ${ BuilderMacros.buildCaseClassImpl[T]('sources)('{Seq.empty}) }
 
   /**
@@ -148,7 +148,7 @@ object BeanBuilder {
     *       3. case class default values
     *       4. Option[T] defaults to None (lowest)
     */
-  inline def build[T:deriving.Mirror.ProductOf](inline sources: AnyRef*)(inline additions: (String, Any)*): T =
+  inline def build[T:deriving.Mirror.ProductOf](inline sources: Any*)(inline additions: (String, Any)*): T =
     ${ BuilderMacros.buildCaseClassImpl[T]('sources)('additions) }
 
 // TODO

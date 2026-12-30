@@ -105,10 +105,14 @@ object BuilderMacros {
                 )
       else None
 
+    def isProductType(tpe: TypeRepr): Boolean =
+      val w = tpe.widen
+      w.typeSymbol.flags.is(Flags.Case) || NamedTupleMacros.isNamedTuple(w)
+
     def caseClassConvert: Option[Expr[t]] =
-      if( TypeRepr.of[f].widen.typeSymbol.flags.is(Flags.Case) && TypeRepr.of[t].widen.typeSymbol.flags.is(Flags.Case) ) then
+      if isProductType(TypeRepr.of[f]) && isProductType(TypeRepr.of[t]) then
         val args = '{ Seq($src) }
-        Some( buildCaseClassImpl[t](args.asInstanceOf[Expr[Seq[AnyRef]]])('{Seq()} ) )
+        Some( buildCaseClassImpl[t](args.asInstanceOf[Expr[Seq[Any]]])('{Seq()} ) )
       else None
 
     directConvert
@@ -133,17 +137,34 @@ object BuilderMacros {
       case _ => Nil
 
   // TODO self-type reference
-  def buildCaseClassImpl[T:Type](sources: Expr[Seq[AnyRef]])(additions: Expr[Seq[(String, Any)]])(using Quotes): Expr[T] =
+  def buildCaseClassImpl[T:Type](sources: Expr[Seq[Any]])(additions: Expr[Seq[(String, Any)]])(using Quotes): Expr[T] =
     import quotes.reflect.*
 
-    assert( TypeTree.of[T].symbol.flags.is(Flags.Case) )
+    val targetNamedTuple = NamedTupleMacros.extractNamedTuple(TypeRepr.of[T])
+    val targetSym = TypeTree.of[T].symbol
+    if targetNamedTuple.isEmpty && !targetSym.flags.is(Flags.Case) then
+      report.errorAndAbort(s"BeanBuilder target must be a case class or NamedTuple, found: ${Type.show[T]}")
 
-    // src -> fieldName -> fieldSymbol
-    val sourceFields: Map[Term, Map[String, Symbol]] = extractSeq(sources).filter(_.tpe.typeSymbol.flags.is(Flags.Case))
-      .map: term =>
-        val tpeSym = term.tpe.typeSymbol
-        (term, tpeSym.caseFields.map( f => (f.name, f) ).toMap)
-      .toMap
+    case class SourceInfo(term: Term, fields: Map[String, (TypeRepr, Term)])
+
+    val sourceInfos: List[SourceInfo] = extractSeq(sources).flatMap { term =>
+      val srcTpe = term.tpe.widen
+      NamedTupleMacros.extractNamedTuple(srcTpe) match
+        case Some((names, fieldTypes)) =>
+          val fields = names.zip(fieldTypes).zipWithIndex.map { case ((name, ft), idx) =>
+            name -> (ft, NamedTupleMacros.namedTupleField(term, idx, ft))
+          }.toMap
+          Some(SourceInfo(term, fields))
+        case None =>
+          val tpeSym = srcTpe.typeSymbol
+          if tpeSym.flags.is(Flags.Case) then
+            val fields = tpeSym.caseFields.map { f =>
+              val ft = f.tree.asInstanceOf[ValDef].tpt.tpe
+              f.name -> (ft, Select.unique(term, f.name))
+            }.toMap
+            Some(SourceInfo(term, fields))
+          else None
+    }
 
     val additionParams: Map[String, Expr[Any]] = extractSeq(additions).flatMap: term =>
           term.asExpr match
@@ -156,35 +177,43 @@ object BuilderMacros {
               None
         .toMap
 
-    val fields = TypeTree.of[T].tpe.typeSymbol.caseFields
+    val targetFields: List[(String, TypeRepr)] =
+      targetNamedTuple match
+        case Some((names, fieldTypes)) => names.zip(fieldTypes)
+        case None =>
+          targetSym.caseFields.map { f =>
+            (f.name, f.tree.asInstanceOf[ValDef].tpt.tpe)
+          }
 
-    val defaultParams: Map[String, Expr[Any]] = defaultParamsForCaseClass[T]
+    val defaultParams: Map[String, Expr[Any]] =
+      if targetNamedTuple.isDefined then Map.empty
+      else defaultParamsForCaseClass[T]
 
     def dump[T](source: Expr[T]): Expr[T] =
       println("dump:" + source.show)
       println("dump:" + source.asTerm.show(using Printer.TreeStructure))
       source
 
-    val fieldExprs: List[Term] = fields.map { field =>
-      val name = field.name
+    val fieldExprs: List[Term] = targetFields.map { case (name, fieldTpe) =>
 
       def defaultValue: Option[Expr[Any]] = defaultParams.get(name) match
         case Some(expr) => Some(expr)
         case None => // test field's type is Option[?]
-          val isOption = field.tree.asInstanceOf[ValDef].tpt.tpe.widen <:< TypeRepr.of[Option[?]]
+          val isOption = fieldTpe.widen <:< TypeRepr.of[Option[?]]
           if isOption then Some('{ None })
           else None
 
       def fromSourceFields: Option[Expr[Any]] =
-        sourceFields.toList.filter{ case (term, fields) => fields.contains(name) }.map:
-          case (term, fields) =>
-            Select.unique(term, name).asExpr.asInstanceOf[Expr[Any]]
-        match
+        val matches = sourceInfos.flatMap { src =>
+          src.fields.get(name).map(field => (src, field))
+        }
+        matches match
           case Nil => None
-          case x :: Nil => // TODO exist field but type not matched, prompt error
-            (x.asTerm.tpe.asType, field.tree.asInstanceOf[ValDef].tpt.tpe.asType) match
+          case (src, (srcTpe, srcTerm)) :: Nil =>
+            (srcTpe.asType, fieldTpe.asType) match
               case ('[f], '[t]) =>
-                tryBuildExpr[f, t](x.asInstanceOf[Expr[f]])
+                val srcExpr = srcTerm.asExpr.asInstanceOf[Expr[Any]]
+                tryBuildExpr[f, t](srcExpr.asInstanceOf[Expr[f]])
               case _ => None
           case _ =>
             report.error(s"field $name exists in multiple sources")  // TODO more information
@@ -201,11 +230,14 @@ object BuilderMacros {
           ???
     }
 
-    val constructor = TypeTree.of[T].tpe.typeSymbol.primaryConstructor
-
-    val block = ValDef.let( Symbol.spliceOwner, fieldExprs):  refs =>
-      Apply( Select( New(TypeTree.of[T]), constructor), refs)
-    .asExpr.asInstanceOf[Expr[T]]
+    val block: Expr[T] = targetNamedTuple match
+      case Some((_, fieldTypes)) =>
+        NamedTupleMacros.buildNamedTuple[T](fieldTypes, fieldExprs)
+      case None =>
+        val constructor = TypeTree.of[T].tpe.typeSymbol.primaryConstructor
+        ValDef.let( Symbol.spliceOwner, fieldExprs):  refs =>
+          Apply( Select( New(TypeTree.of[T]), constructor), refs)
+        .asExpr.asInstanceOf[Expr[T]]
 
 //    dump(block)
 

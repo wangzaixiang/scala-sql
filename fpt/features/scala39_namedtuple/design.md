@@ -39,6 +39,8 @@
   - NamedTuple 作为源对象时按标签提供字段。
   - NamedTuple 作为目标类型时按标签构造。
   - 与 case class 之间以及 NamedTuple 之间保持已有转换规则（直接匹配、Option、集合、嵌套转换）。
+  - `BeanBuilder.build` 的 `sources` 参数由 `AnyRef*` 放宽为 `Any*`（NamedTuple 静态上不满足 `AnyRef`，仅满足其 `AnyNamedTuple` 上界）；这是源码兼容的扩展。
+  - 注意：直接把 NamedTuple 字面量作为 `BeanBuilder.build[T](...)` 的 varargs 参数时，编译器会将其适配为底层 Tuple 而丢失标签；应先用带 NamedTuple 类型的变量/别名持有，再传入（例如 `val nt: (name: String, age: Int) = (...); BeanBuilder.build[T](nt)`）。
 
 ## 非目标
 

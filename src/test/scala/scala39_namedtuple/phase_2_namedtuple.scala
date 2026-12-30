@@ -85,3 +85,81 @@ class Phase2NamedTupleTest extends AnyFunSuite:
     }
     assert(caught.getMessage.nn.contains("""Column "missing" not found """))
   }
+
+  test("task_2_2_bean_builder_namedtuple_to_caseclass_and_back") {
+    case class User(id: Int, name: String)
+    val nt: (id: Int, name: String) = (id = 1, name = "Alice")
+    val user = BeanBuilder.build[User](nt)
+    assert(user == User(1, "Alice"))
+
+    val built: (id: Int, name: String) = BeanBuilder.build[(id: Int, name: String)](User(2, "Bob"))
+    assert(built == (id = 2, name = "Bob"))
+  }
+
+  test("task_2_2_bean_builder_namedtuple_to_namedtuple_conversions") {
+    import BeanBuilder.CollectionConverters.given
+    given Conversion[String, Int] with
+      def apply(x: String): Int = Integer.parseInt(x)
+
+    type Source = (name: String, age: String, tags: Seq[String], extra: String)
+    type Target = (name: String, age: Option[Int], tags: List[String], missing: Option[String])
+    val src: Source = (name = "Alice", age = "30", tags = Seq("a", "b"), extra = "ignored")
+
+    val target: Target = BeanBuilder.build[Target](src)
+    assert(target.name == "Alice")
+    assert(target.age == Some(30))
+    assert(target.tags == List("a", "b"))
+    assert(target.missing == None)
+  }
+
+  test("task_2_2_bean_builder_multiple_sources_additions_and_option_default") {
+    case class NameOnly(name: String)
+    case class AgeInfo(age: Int)
+
+    type Target = (name: String, age: Int, status: Option[String])
+    val nt = (name = "Alice")
+    val target: Target = BeanBuilder.build[Target](nt, AgeInfo(30))
+    assert(target.name == "Alice")
+    assert(target.age == 30)
+    assert(target.status == None)
+
+    val overridden: (name: String, age: Int) =
+      BeanBuilder.build[(name: String, age: Int)](NameOnly("Bob"))("age" -> 40)
+    assert(overridden == (name = "Bob", age = 40))
+  }
+
+  test("task_2_2_bean_builder_nested_and_collection_namedtuple") {
+    case class AddressA(street: String, city: String)
+    case class AddressB(street: String, city: String)
+    case class PersonA(name: String, address: AddressA)
+    case class PersonB(name: String, address: AddressB)
+
+    val toNt: (name: String, address: AddressB) =
+      BeanBuilder.build[(name: String, address: AddressB)](PersonA("A", AddressA("Main", "NY")))
+    assert(toNt.name == "A" && toNt.address == AddressB("Main", "NY"))
+
+    val personNt: (name: String, address: AddressB) = (name = "B", address = AddressB("Oak", "LA"))
+    val fromNt: PersonB = BeanBuilder.build[PersonB](personNt)
+    assert(fromNt == PersonB("B", AddressB("Oak", "LA")))
+
+    case class Wrapper(name: String, address: (street: String, city: String))
+    val fromNestedSource: PersonB =
+      BeanBuilder.build[PersonB](Wrapper("C", (street = "Elm", city = "SF")))
+    assert(fromNestedSource == PersonB("C", AddressB("Elm", "SF")))
+
+    case class ItemA(name: String, count: Int)
+    type ItemB = (name: String, count: Int)
+    case class BoxA(items: Seq[ItemA])
+    case class BoxB(items: List[ItemB])
+
+    import BeanBuilder.CollectionConverters.given
+    val box = BeanBuilder.build[BoxB](BoxA(Seq(ItemA("x", 1), ItemA("y", 2))))
+    assert(box.items == List((name = "x", count = 1), (name = "y", count = 2)))
+  }
+
+  test("task_2_2_bean_builder_missing_required_namedtuple_field") {
+    assertDoesNotCompile("""
+      case class S(name: String)
+      val nt: (name: String, age: Int) = wsql.BeanBuilder.build[(name: String, age: Int)](S("a"))
+    """)
+  }
