@@ -8,8 +8,8 @@
 
 ---
 
-## Phase 1: Scala 3.9.0 LTS 升级与回归 (⏳ 进行中)
-- **状态**: ⏳ 进行中
+## Phase 1: Scala 3.9.0 LTS 升级与回归 (✅ 完成)
+- **状态**: ✅ 完成
 - **产出**: `build.sbt`、编译兼容修复、`src/test/scala/scala39_namedtuple/phase_1_upgrade.scala`
 - **验收标准**: 项目在 Scala 3.9.0 LTS 下编译通过，现有测试和升级验证测试全部通过
 
