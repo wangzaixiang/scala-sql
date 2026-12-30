@@ -176,5 +176,5 @@ So, does it support all `Case Class` ? of couse not, eg. you Case class `case cl
 sbt 依赖:
 =====
 ```sbt
-libraryDependencies += "com.github.wangzaixiang" %% "wsql" % "3.0.0-RC2"
+libraryDependencies += "com.github.wangzaixiang" %% "wsql" % "3.0.1"
 ```

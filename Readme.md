@@ -160,7 +160,7 @@ So, does it support all `Case Class` ? of couse not, eg. you Case class `case cl
 sbt usage:
 =====
 ```sbt
-libraryDependencies += "com.github.wangzaixiang" %% "wsql" % "3.0.0-RC2"
+libraryDependencies += "com.github.wangzaixiang" %% "wsql" % "3.0.1"
 ```
 
 

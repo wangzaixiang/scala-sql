@@ -2,7 +2,7 @@ organization := "com.github.wangzaixiang"
 
 name := "wsql"
 
-version := "3.0.0-RC2"
+version := "3.0.1"
 
 scalaVersion := "3.9.0"
 
@@ -59,6 +59,6 @@ pomExtra := (
       <connection>scm:git:https://github.com/wangzaixiang/scala-sql</connection>
       <developerConnection>scm:git:https://github.com/wangzaixiang/scala-sql</developerConnection>
       <url>github.com/wangzaixiang/scala-sql</url>
-      <tag>v2.0.7</tag>
+      <tag>v3.0.1</tag>
   </scm>
 )
