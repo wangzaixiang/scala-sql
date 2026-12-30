@@ -5,6 +5,7 @@ import net.sf.jsqlparser.parser.CCJSqlParserUtil
 import net.sf.jsqlparser.statement.insert.Insert
 
 import java.sql.Connection
+import javax.sql.DataSource
 import scala.quoted.{Expr, Quotes, Type}
 import wsql.{Batch, JdbcValue, SQLWithArgs}
 
@@ -12,7 +13,12 @@ object BatchMacros {
 
   type ListOfJdbcValues = List[wsql.JdbcValue[?]|Null]
 
-  private def buildBatchExpr[T: Type](using quotes: Quotes)(conn: Expr[Connection], sql: String, arg2JdbcValuesLambda: quotes.reflect.Term): Expr[Batch[T]] =
+  private def buildBatchExpr[T: Type](using quotes: Quotes)(
+      target: quotes.reflect.Term,
+      method: String,
+      sql: String,
+      arg2JdbcValuesLambda: quotes.reflect.Term
+  ): Expr[Batch[T]] =
     import quotes.reflect.*
 
     val funcTpt = TypeTree.of[ (T) => ListOfJdbcValues ]
@@ -20,10 +26,10 @@ object BatchMacros {
 
     val valdef = ValDef(symbolFunc, Some(arg2JdbcValuesLambda))
     val apply = Apply(
-      TypeApply(Select.unique(Ref(Symbol.requiredModule("wsql.BatchImpl")), "apply"),
+      TypeApply(Select.unique(Ref(Symbol.requiredModule("wsql.BatchImpl")), method),
         List(TypeTree.of[T])
       ),
-      List(conn.asTerm, Literal(StringConstant(sql)), Ref(symbolFunc)
+      List(target, Literal(StringConstant(sql)), Ref(symbolFunc)
       )
     )
     val expr = Block(List(valdef), apply)
@@ -94,21 +100,36 @@ object BatchMacros {
         Block(newStats, extract2)
 
 
+  private def analyzeProc[T: Type](using quotes: Quotes)(
+      proc: Expr[T => SQLWithArgs],
+      convertMySqlInsert: Boolean
+  ): (String, quotes.reflect.Term) =
+    import quotes.reflect.*
+
+    proc.asTerm match
+      case Inlined(_, _, Block(Nil, lambdaOfSqlWithArgs)) =>
+        val lambda = buildLambdaOfJdbcValues[T](lambdaOfSqlWithArgs)
+        val sql = extractSql(lambdaOfSqlWithArgs)
+        val rewrited = if convertMySqlInsert then rewriteMySQLInsert(sql) else sql
+        (rewrited, lambda)
+      case other =>
+        report.errorAndAbort(s"createBatch/createMysqlBatch expects a literal lambda, but got: ${other.show}")
+
   def createBatchImpl[T: Type](proc: Expr[T => SQLWithArgs],
                                conn: Expr[Connection],
                                convertMySqlInsert: Boolean
                               )(using quotes: Quotes): Expr[Batch[T]] =
     import quotes.reflect.*
+    val (sql, lambda) = analyzeProc[T](proc, convertMySqlInsert)
+    buildBatchExpr[T](conn.asTerm, "apply", sql, lambda)
 
-    proc.asTerm match
-      case Inlined(_, _, Block(Nil, lambdaOfSqlWithArgs)) =>
-        val lambda = buildLambdaOfJdbcValues(lambdaOfSqlWithArgs)
-        val sql = extractSql(lambdaOfSqlWithArgs)
-        val rewrited = if convertMySqlInsert then rewriteMySQLInsert(sql) else sql
-        buildBatchExpr(conn, rewrited, lambda)
-
-      case _ =>
-        ???
+  def createDataSourceBatchImpl[T: Type](proc: Expr[T => SQLWithArgs],
+                                         datasource: Expr[DataSource],
+                                         convertMySqlInsert: Boolean
+                                        )(using quotes: Quotes): Expr[Batch[T]] =
+    import quotes.reflect.*
+    val (sql, lambda) = analyzeProc[T](proc, convertMySqlInsert)
+    buildBatchExpr[T](datasource.asTerm, "fromDataSource", sql, lambda)
 
   private def rewriteMySQLInsert(stmt: String): String =
     val insert: Insert = CCJSqlParserUtil.parse(stmt).asInstanceOf[Insert]

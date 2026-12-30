@@ -273,6 +273,39 @@ class JdbcOperationsCoverageTest extends AnyFunSuite:
       dataSource.executeUpdate(sql"drop table if exists cov_batch")
   }
 
+  test("dataSource createBatch and createMysqlBatch own connection lifecycle") {
+    dataSource.executeUpdate(sql"drop table if exists cov_ds_batch")
+    dataSource.executeUpdate(sql"create table cov_ds_batch(id int, name varchar(20), opt int)")
+    try
+      val batch = dataSource.createBatch[BatchRow] { row =>
+        sql"insert into cov_ds_batch values(${row.id}, ${row.name}, ${row.opt})"
+      }
+      try
+        batch.addBatch(BatchRow(1, "a", Some(10)))
+        batch.addBatch(BatchRow(2, null, None))
+        batch.close()
+      finally
+        // close() is idempotent for an already closed batch in this test path
+        try batch.close() catch case _: Throwable => ()
+
+      assert(dataSource.rows[BatchRow](sql"select id, name, opt from cov_ds_batch order by id") ==
+        List(BatchRow(1, "a", Some(10)), BatchRow(2, null, None)))
+
+      val mysqlBatch = dataSource.createMysqlBatch[BatchRow] { row =>
+        SQLWithArgs("insert into cov_ds_batch set id = ?, name = ?, opt = ?", Seq(row.id, row.name, row.opt))
+      }
+      try
+        mysqlBatch.addBatch(BatchRow(3, "c", Some(30)))
+        mysqlBatch.close()
+      finally
+        try mysqlBatch.close() catch case _: Throwable => ()
+
+      assert(dataSource.rows[BatchRow](sql"select id, name, opt from cov_ds_batch order by id") ==
+        List(BatchRow(1, "a", Some(10)), BatchRow(2, null, None), BatchRow(3, "c", Some(30))))
+    finally
+      dataSource.executeUpdate(sql"drop table if exists cov_ds_batch")
+  }
+
   test("DbEnum equality, toString and JdbcValueAccessor mapping") {
     val red = Color.Red
     val red2 = new Color(1, "red2")

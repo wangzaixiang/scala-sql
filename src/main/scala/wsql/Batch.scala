@@ -1,6 +1,7 @@
 package wsql
 
 import java.sql.{Connection, PreparedStatement, SQLType, Types}
+import javax.sql.DataSource
 import scala.language.experimental.macros
 
 trait Batch[T] {
@@ -17,11 +18,21 @@ trait Batch[T] {
 
 object BatchImpl:
   def apply[T](conn: Connection, statement: String, proc: T=>List[JdbcValue[?]|Null]) =
-    new BatchImpl[T](conn, statement)(proc)
+    new BatchImpl[T](conn, statement, false)(proc)
 
-class BatchImpl[T](conn: Connection, statement: String ) ( proc: T => List[JdbcValue[?]|Null] ) extends Batch[T] {
+  /** Creates a batch that owns its connection and closes it when `close()` is called. */
+  def fromDataSource[T](datasource: DataSource, statement: String, proc: T=>List[JdbcValue[?]|Null]): Batch[T] =
+    val conn = datasource.getConnection.nn
+    new BatchImpl[T](conn, statement, true)(proc)
 
-  val stmt: PreparedStatement = conn.prepareStatement(statement).nn
+class BatchImpl[T](conn: Connection, statement: String, closeConnectionOnClose: Boolean = false)( proc: T => List[JdbcValue[?]|Null] ) extends Batch[T] {
+
+  val stmt: PreparedStatement =
+    try conn.prepareStatement(statement).nn
+    catch
+      case ex: Throwable =>
+        if closeConnectionOnClose then conn.close()
+        throw ex
 
   var toBeCommit = 0
 
@@ -49,7 +60,11 @@ class BatchImpl[T](conn: Connection, statement: String ) ( proc: T => List[JdbcV
       toBeCommit = 0
 
   override def close(): Unit =
-    commit()
-    stmt.close()
+    try
+      commit()
+    finally
+      try stmt.close()
+      finally
+        if closeConnectionOnClose then conn.close()
 
 }

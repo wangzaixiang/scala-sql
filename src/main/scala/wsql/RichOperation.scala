@@ -278,11 +278,11 @@ given DataSourceOps with
 
     def withTransaction[T](f: Connection => T): T = withConnection(_.withTransaction(f))
 
-    inline def createBatch[T](proc: T=>SQLWithArgs): Batch[T] =
-      withConnection(conn => conn.createBatch(proc))
+    inline def createBatch[T](inline proc: T => SQLWithArgs): Batch[T] =
+      ${ BatchMacros.createDataSourceBatchImpl[T]('proc, 'datasource, false) }
 
-    inline def createMysqlBatch[T](proc: T=>SQLWithArgs): Batch[T] =
-      withConnection(conn => conn.createMysqlBatch(proc))
+    inline def createMysqlBatch[T](inline proc: T => SQLWithArgs): Batch[T] =
+      ${ BatchMacros.createDataSourceBatchImpl[T]('proc, 'datasource, true) }
 
     def executeUpdate(stmt: SQLWithArgs): Int =
       executeUpdateWithGenerateKey(stmt)(NoopProcessor)
