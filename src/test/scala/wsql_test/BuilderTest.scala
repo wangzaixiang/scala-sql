@@ -102,16 +102,13 @@ class BuilderTest extends AnyFunSuite {
     assert(BeanBuilder.build[Person3A](person3B) == person3A)
   }
   
-  test("self reference"){
+  test("self reference") {
+    case class User(name: String, age: Int, parent: Option[User])
+    case class User2(name: String, age: Int, parent: Option[User2])
 
-    assertDoesNotCompile("""
-      case class User(name: String, age: Int, Parent: User)
-      case class User2(name: String, age: Int, Parent: User2)
-      val user = User("John", 20, User("Steven", 50, null))
-    
-      val user2 = BeanBuilder.build[User2](user)
-      assert(user2 == User2("John", 20, User2("Steven", 50, null)))
-    """)
+    val user = User("John", 20, Some(User("Steven", 50, None)))
+    val user2 = BeanBuilder.build[User2](user)
+    assert(user2 == User2("John", 20, Some(User2("Steven", 50, None))))
   }
 
   test("CollectionConverters - Seq to List") {

@@ -2,9 +2,16 @@ package wsql.macros
 
 import scala.quoted.*
 import java.sql.Connection
+import java.util.concurrent.atomic.AtomicInteger
 import scala.deriving.Mirror
 
 object BuilderMacros {
+
+  private type RecKey = (String, String)
+  private val convCounter = new AtomicInteger(0)
+
+  private def recKey(using Quotes)(src: quotes.reflect.TypeRepr, dst: quotes.reflect.TypeRepr): RecKey =
+    (src.widen.dealias.show, dst.widen.dealias.show)
 
   def defaultParamsForCaseClass[T: Type](using Quotes): Map[String, Expr[Any]] =
     import quotes.reflect._
@@ -20,8 +27,7 @@ object BuilderMacros {
     names.zip(idents).toMap
 
   // tryBuild[ String, Int ]
-  // TODO process self-reference
-  private def tryBuildExpr[f: Type, t:Type](src: Expr[f])(using Quotes): Option[Expr[t]] =
+  private def tryBuildExpr[f: Type, t: Type](src: Expr[f], ctx: Map[RecKey, Expr[Any]])(using Quotes): Option[Expr[t]] =
     import quotes.reflect.*
 
     def isOption[a:Type]: Boolean =
@@ -43,7 +49,7 @@ object BuilderMacros {
           val typeXB: Type[?] = f_base.appliedTo(t_args).asType
           (typeXB, f_args(0).asType, t_args(0).asType) match
             case ('[xb], '[a], '[b]) =>
-              val element_conversion = tryBuildFunc[a,b]
+              val element_conversion = tryBuildFunc[a, b](ctx)
               element_conversion match
                 case Some(conv) =>
                   val map = Select.unique(src.asTerm, "map")
@@ -64,7 +70,7 @@ object BuilderMacros {
             case ('[ya], '[a], '[b]) =>
               val base_conversion = Expr.summon[ Conversion[f,ya] ]
 
-              val element_conversion = tryBuildFunc[a,b]
+              val element_conversion = tryBuildFunc[a, b](ctx)
 
               (base_conversion, element_conversion) match
                 case (Some(conv1), Some(conv2)) =>
@@ -85,7 +91,7 @@ object BuilderMacros {
           case AppliedType(t_base, t_args) =>
             t_args(0).asType match
               case '[t2] =>
-                tryBuildExpr[f, t2](src).map ( conv =>
+                tryBuildExpr[f, t2](src, ctx).map ( conv =>
                   if(isPrimitive)
                     '{ Option($conv).asInstanceOf[t] }
                   else
@@ -100,7 +106,7 @@ object BuilderMacros {
           case AppliedType(f_base, f_args) =>
             f_args(0).asType match
               case '[f2] =>
-                tryBuildFunc[f2,t].map( conv => // TODO primitive type
+                tryBuildFunc[f2, t](ctx).map( conv => // TODO primitive type
                     '{ $src.asInstanceOf[Option[f2]].map($conv).getOrElse(null.asInstanceOf[t]) }
                 )
       else None
@@ -111,8 +117,7 @@ object BuilderMacros {
 
     def caseClassConvert: Option[Expr[t]] =
       if isProductType(TypeRepr.of[f]) && isProductType(TypeRepr.of[t]) then
-        val args = '{ Seq($src) }
-        Some( buildCaseClassImpl[t](args.asInstanceOf[Expr[Seq[Any]]])('{Seq()} ) )
+        Some(convertProduct[f, t](src, ctx))
       else None
 
     directConvert
@@ -123,9 +128,39 @@ object BuilderMacros {
       .orElse(mapContainerAndElement)
       .orElse(caseClassConvert)
 
-  private def tryBuildFunc[f: Type, t: Type](using Quotes): Option[Expr[Function1[f,t]]] =
+  /** Convert one product (case class or NamedTuple) to another.
+    *
+    * A local lazy recursive function is used as a memoized conversion boundary, so
+    * self/mutually recursive product types do not cause infinite macro expansion.
+    */
+  private def convertProduct[f: Type, t: Type](src: Expr[f], ctx: Map[RecKey, Expr[Any]])(using Quotes): Expr[t] =
+    import quotes.reflect.*
+    val key = recKey(TypeRepr.of[f], TypeRepr.of[t])
+    ctx.get(key) match
+      case Some(fn) =>
+        val func = fn.asInstanceOf[Expr[Function1[f, t]]]
+        '{ $func.apply($src) }
+      case None =>
+        val fnType = TypeRepr.of[Function1[f, t]]
+        val name = s"$$beanBuilderConv${convCounter.incrementAndGet()}"
+        val sym = Symbol.newVal(Symbol.spliceOwner, name, fnType, Flags.Lazy, Symbol.noSymbol)
+        val refFn = Ref(sym).asExpr.asInstanceOf[Expr[Function1[f, t]]]
+        val nestedCtx = ctx.updated(key, refFn)
+        val rhs: Expr[Function1[f, t]] = '{
+          (arg: f) =>
+            ${ buildCaseClassImplWithContext[t](
+                '{ Seq(arg) }.asInstanceOf[Expr[Seq[Any]]],
+                '{ Seq.empty[(String, Any)] },
+                nestedCtx
+              ) }
+        }
+        val valDef = ValDef(sym, Some(rhs.asTerm))
+        val call = '{ $refFn.apply($src) }
+        Block(List(valDef), call.asTerm).asExpr.asInstanceOf[Expr[t]]
+
+  private def tryBuildFunc[f: Type, t: Type](ctx: Map[RecKey, Expr[Any]])(using Quotes): Option[Expr[Function1[f,t]]] =
     try
-      Some( '{ (src: f) => ${ tryBuildExpr[f,t]('{src}).get } } )
+      Some( '{ (src: f) => ${ tryBuildExpr[f, t]('{src}, ctx).get } } )
     catch
       case ex: NoSuchElementException => None
 
@@ -136,8 +171,14 @@ object BuilderMacros {
       case Inlined(_, Nil, Apply( TypeApply( Select(seq, "apply"), _), List(Typed(Repeated(terms, _), _)))) => terms
       case _ => Nil
 
-  // TODO self-type reference
   def buildCaseClassImpl[T:Type](sources: Expr[Seq[Any]])(additions: Expr[Seq[(String, Any)]])(using Quotes): Expr[T] =
+    buildCaseClassImplWithContext[T](sources, additions, Map.empty)
+
+  private def buildCaseClassImplWithContext[T: Type](
+      sources: Expr[Seq[Any]],
+      additions: Expr[Seq[(String, Any)]],
+      ctx: Map[RecKey, Expr[Any]]
+  )(using Quotes): Expr[T] =
     import quotes.reflect.*
 
     val targetNamedTuple = NamedTupleMacros.extractNamedTuple(TypeRepr.of[T])
@@ -213,7 +254,7 @@ object BuilderMacros {
             (srcTpe.asType, fieldTpe.asType) match
               case ('[f], '[t]) =>
                 val srcExpr = srcTerm.asExpr.asInstanceOf[Expr[Any]]
-                tryBuildExpr[f, t](srcExpr.asInstanceOf[Expr[f]])
+                tryBuildExpr[f, t](srcExpr.asInstanceOf[Expr[f]], ctx)
               case _ => None
           case _ =>
             report.error(s"field $name exists in multiple sources")  // TODO more information
