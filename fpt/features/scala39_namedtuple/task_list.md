@@ -2,7 +2,7 @@
 
 **Git Branch**: `feature/scala39_namedtuple`
 **Base Branch**: `master`
-**Status**: ⏳ 进行中
+**Status**: ✅ 完成
 **Created**: 2026-12-30
 **Last Updated**: 2026-12-30
 
@@ -19,8 +19,8 @@
 | 2    | 适配 Scala 3.9 编译器/宏兼容问题 | ✅   |
 | 3    | 全量回归测试与升级验证用例 | ✅   |
 
-## Phase 2: NamedTuple 支持 (⏳ 进行中)
-- **状态**: ⏳ 进行中
+## Phase 2: NamedTuple 支持 (✅ 完成)
+- **状态**: ✅ 完成
 - **产出**: `ResultSetMapper` NamedTuple 派生、`BeanBuilder` NamedTuple 支持、`src/test/scala/scala39_namedtuple/phase_2_namedtuple.scala`
 - **验收标准**: NamedTuple 可被 `rows[T]`/`row[T]` 映射，且可与 case class 双向使用 `BeanBuilder.build`
 
