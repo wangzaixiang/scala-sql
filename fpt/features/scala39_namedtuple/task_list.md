@@ -28,4 +28,4 @@
 |------|------|------|
 | 1    | ResultSetMapper 支持 NamedTuple | ✅   |
 | 2    | BeanBuilder 支持 NamedTuple 源/目标 | ✅   |
-| 3    | NamedTuple 集成/边界测试 | ⏸️  |
+| 3    | NamedTuple 集成/边界测试 | ✅   |

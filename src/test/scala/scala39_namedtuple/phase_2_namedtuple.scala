@@ -3,6 +3,7 @@ package scala39_namedtuple
 import org.scalatest.funsuite.AnyFunSuite
 import wsql.{*, given}
 import wsql_test.SampleDB
+import scala.NamedTuple
 
 object Phase2NamedTupleTest:
   @UseColumnMapper(classOf[Camel2UnderscoreMapper])
@@ -161,5 +162,74 @@ class Phase2NamedTupleTest extends AnyFunSuite:
     assertDoesNotCompile("""
       case class S(name: String)
       val nt: (name: String, age: Int) = wsql.BeanBuilder.build[(name: String, age: Int)](S("a"))
+    """)
+  }
+
+  test("task_2_3_integration_sql_params_and_option_values") {
+    val key = (id = 1, name = "unused")
+    val row = SampleDB.dataSource.row[(id: Int, name: String)](
+      sql"select id, name from test1 where id = ${key.id}"
+    )
+    assert(row.contains((id = 1, name = "test1")))
+
+    type OptRow = (id: Int, presentOpt: Option[String], nullOpt: Option[String], presentNull: String | Null)
+    val rows = SampleDB.dataSource.rows[OptRow](
+      sql"select id, name as presentOpt, empty_value as nullOpt, empty_value as presentNull from test1"
+    )
+    assert(rows.head.presentOpt == Some("test1"))
+    assert(rows.head.nullOpt == None)
+    assert(rows.head.presentNull == null)
+  }
+
+  test("task_2_3_custom_jdbc_value_accessor_in_namedtuple") {
+    case class MyId(value: Int)
+    given JdbcValueAccessor[MyId] with
+      def passIn(stmt: java.sql.PreparedStatement, index: Int, value: MyId): Unit = stmt.setInt(index, value.value)
+      def passOut(rs: java.sql.ResultSet, index: Int): MyId = MyId(rs.getInt(index))
+      def passOut(rs: java.sql.ResultSet, name: String): MyId = MyId(rs.getInt(name))
+
+    val rows = SampleDB.dataSource.rows[(id: MyId, name: String)](
+      sql"select id, name from test1"
+    )
+    assert(rows == List((id = MyId(1), name = "test1")))
+  }
+
+  test("task_2_3_empty_and_single_field_namedtuple") {
+    val single = SampleDB.dataSource.rows[(only: String)](
+      sql"select name as only from test1"
+    )
+    assert(single == List((only = "test1")))
+
+    val empty = SampleDB.dataSource.rows[NamedTuple.Empty](
+      sql"select id from test1"
+    )
+    assert(empty == List(NamedTuple.Empty))
+  }
+
+  test("task_2_3_empty_namedtuple_bean_builder") {
+    case class EmptyCC()
+    val empty: NamedTuple.Empty = BeanBuilder.build[NamedTuple.Empty](EmptyCC())
+    assert(empty == NamedTuple.Empty)
+    val cc = BeanBuilder.build[EmptyCC](NamedTuple.Empty)
+    assert(cc == EmptyCC())
+  }
+
+  test("task_2_3_bean_builder_option_unapply_and_conflicting_sources") {
+    case class Person(name: String, age: Int)
+    val src: (name: String, age: Option[Int]) = (name = "Alice", age = Some(30))
+    assert(BeanBuilder.build[Person](src) == Person("Alice", 30))
+
+    assertDoesNotCompile("""
+      case class A(name: String)
+      case class B(name: String)
+      val t: (name: String) = wsql.BeanBuilder.build[(name: String)](A("a"), B("b"))
+    """)
+  }
+
+  test("task_2_3_namedtuple_field_without_jdbc_accessor_does_not_compile") {
+    assertDoesNotCompile("""
+      import wsql.{*, given}
+      type BadRow = (createdAt: java.time.LocalDateTime)
+      wsql_test.SampleDB.dataSource.rows[BadRow](sql"select created_at from test1")
     """)
   }
