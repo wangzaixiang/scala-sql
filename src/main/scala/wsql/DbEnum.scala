@@ -13,10 +13,11 @@ trait DbEnum:
   override def hashCode() = id
 
   override def equals(obj: scala.Any): Boolean =
-    if(obj == null) false
-    else if(obj == this) true
-    else if(getClass.isInstance(obj)) obj.asInstanceOf[DbEnum].id == this.id
-    else false
+    obj match
+      case null => false
+      case other: DbEnum =>
+        (this eq other) || (getClass.isInstance(other) && other.id == this.id)
+      case _ => false
 
 
 class DbEnumJdbcValueAccessor[T <: DbEnum](valueOf: Int => T) extends JdbcValueAccessor[T]:

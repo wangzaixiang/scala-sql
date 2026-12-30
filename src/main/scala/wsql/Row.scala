@@ -93,6 +93,7 @@ object Row {
     override def getLong: Long = value.longValue
     override def getDouble: Double = value.doubleValue
     override def getBigDecimal: JBigDecimal = value
+    override def getScalaBigDecimal: BigDecimal | Null = BigDecimal(value)
 
   private class DateCell(name:String, sqltype:Int, value: java.sql.Date) extends Cell(name, sqltype, value):
     override def getDate: Date  = value
